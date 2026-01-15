@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Building2, User, Plus, Trash2, ChevronRight, Loader2, Users } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Building2, User, Plus, Trash2, ChevronRight, Loader2, Users, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/useAuth';
 import type { Client } from '@/lib/api';
 
 const individualSchema = z.object({
@@ -75,11 +77,49 @@ const mockClients: (Client & { subsidiaries?: Client[] })[] = [
 ];
 
 const ClientsPage = () => {
+  const { isAdmin, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const { toast } = useToast();
   const [clients, setClients] = useState(mockClients);
   const [clientType, setClientType] = useState<'INDIVIDUAL' | 'COMPANY'>('INDIVIDUAL');
   const [isLoading, setIsLoading] = useState(false);
   const [expandedCompanies, setExpandedCompanies] = useState<number[]>([]);
-  const { toast } = useToast();
+
+  // Vérifier que l'utilisateur est admin
+  useEffect(() => {
+    if (isAuthenticated && !isAdmin) {
+      toast({
+        title: 'Accès refusé',
+        description: 'Cette page est réservée aux administrateurs.',
+        variant: 'destructive',
+      });
+      navigate('/');
+    }
+  }, [isAuthenticated, isAdmin, navigate, toast]);
+
+  // Afficher un message si l'utilisateur n'est pas admin
+  if (!isAuthenticated || !isAdmin) {
+    return (
+      <div className="min-h-screen py-12 bg-muted/30 flex items-center justify-center">
+        <Card className="max-w-md">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-destructive">
+              <Shield className="w-5 h-5" />
+              Accès refusé
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-muted-foreground mb-4">
+              Cette page est réservée aux administrateurs. Seuls les administrateurs peuvent gérer les clients.
+            </p>
+            <Button onClick={() => navigate('/')} className="w-full">
+              Retour à l'accueil
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const individualForm = useForm<IndividualFormData>({
     resolver: zodResolver(individualSchema),

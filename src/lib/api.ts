@@ -10,6 +10,7 @@ export const setAuthToken = (token: string | null) => {
     localStorage.setItem('drivedeal_token', token);
   } else {
     localStorage.removeItem('drivedeal_token');
+    localStorage.removeItem('drivedeal_role');
   }
 };
 
@@ -18,6 +19,19 @@ export const getAuthToken = (): string | null => {
     authToken = localStorage.getItem('drivedeal_token');
   }
   return authToken;
+};
+
+// User role management
+export const setUserRole = (role: string | null) => {
+  if (role) {
+    localStorage.setItem('drivedeal_role', role);
+  } else {
+    localStorage.removeItem('drivedeal_role');
+  }
+};
+
+export const getUserRole = (): string | null => {
+  return localStorage.getItem('drivedeal_role');
 };
 
 // API Request helper
@@ -42,8 +56,22 @@ const apiRequest = async <T>(
   });
 
   if (!response.ok) {
-    const error = await response.json().catch(() => ({ message: 'An error occurred' }));
-    throw new Error(error.message || `HTTP error! status: ${response.status}`);
+    // Essayer d'extraire le message d'erreur du backend
+    let errorMessage = `HTTP error! status: ${response.status}`;
+    let errorData: any = null;
+    
+    try {
+      errorData = await response.json();
+      // Le backend peut retourner soit {error: "...", message: "..."} soit juste {message: "..."}
+      errorMessage = errorData.message || errorData.error || errorMessage;
+    } catch {
+      // Si la réponse n'est pas du JSON, utiliser le message par défaut
+      errorMessage = `Erreur ${response.status}: ${response.statusText}`;
+    }
+    
+    // Créer une erreur avec le message extrait
+    const error = new Error(JSON.stringify(errorData || { message: errorMessage }));
+    throw error;
   }
 
   return response.json();
@@ -183,15 +211,39 @@ export interface CatalogVehicle {
 }
 
 // Auth API
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  role: string;
+  message: string;
+}
+
 export const authApi = {
   login: (email: string, password: string) =>
-    apiRequest<{ token: string; user: any }>('/api/auth/login', {
+    apiRequest<AuthResponse>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
 
+  registerClient: (data: RegisterRequest) =>
+    apiRequest<string>('/api/auth/register-client', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+
   registerAdmin: () =>
-    apiRequest<any>('/api/auth/register-admin', { method: 'POST' }),
+    apiRequest<{ message: string }>('/api/auth/register-admin', { method: 'POST' }),
 };
 
 // Vehicles API (Abstract Factory Pattern)

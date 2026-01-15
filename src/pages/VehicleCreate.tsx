@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Car, Zap, Fuel, Loader2, CheckCircle } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Car, Zap, Fuel, Loader2, CheckCircle, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { vehiclesApi, type Vehicle } from '@/lib/api';
+import { useAuth } from '@/hooks/useAuth';
 
 const vehicleSchema = z.object({
   model: z.string().min(2, 'Model must be at least 2 characters'),
@@ -26,6 +28,44 @@ const VehicleCreate = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [createdVehicle, setCreatedVehicle] = useState<Vehicle | null>(null);
   const { toast } = useToast();
+  const { isAdmin, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+
+  // Vérifier que l'utilisateur est admin
+  useEffect(() => {
+    if (isAuthenticated && !isAdmin) {
+      toast({
+        title: 'Accès refusé',
+        description: 'Cette page est réservée aux administrateurs.',
+        variant: 'destructive',
+      });
+      navigate('/');
+    }
+  }, [isAuthenticated, isAdmin, navigate, toast]);
+
+  // Afficher un message si l'utilisateur n'est pas admin
+  if (!isAuthenticated || !isAdmin) {
+    return (
+      <div className="min-h-screen py-12 bg-muted/30 flex items-center justify-center">
+        <Card className="max-w-md">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-destructive">
+              <Shield className="w-5 h-5" />
+              Accès refusé
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-muted-foreground mb-4">
+              Cette page est réservée aux administrateurs. Seuls les administrateurs peuvent créer des véhicules.
+            </p>
+            <Button onClick={() => navigate('/')} className="w-full">
+              Retour à l'accueil
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   const {
     register,
