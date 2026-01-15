@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Search, Filter, ChevronLeft, ChevronRight, Grid, List, Zap, Fuel } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -8,20 +8,11 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { VehicleCard } from '@/components/ui/VehicleCard';
 import { useToast } from '@/hooks/use-toast';
+import { useQuery } from '@tanstack/react-query';
+import { iteratorApi } from '@/lib/api';
 import type { Vehicle } from '@/lib/api';
 
-// Mock data for demo
-const mockVehicles: Vehicle[] = [
-  { id: 1, type: 'CAR', energyType: 'ELECTRIC', model: 'Tesla Model 3', price: 45000, color: 'Red', year: 2024, description: 'ElectricCar Tesla Model 3 - $45000.00' },
-  { id: 2, type: 'CAR', energyType: 'GASOLINE', model: 'Toyota Corolla', price: 25000, color: 'Blue', year: 2024, description: 'GasolineCar Toyota Corolla - $25000.00' },
-  { id: 3, type: 'SCOOTER', energyType: 'ELECTRIC', model: 'Niu NQi GT', price: 3500, color: 'Black', year: 2024, description: 'Scooter Niu NQi GT - $3500.00' },
-  { id: 4, type: 'CAR', energyType: 'ELECTRIC', model: 'Ford Mustang Mach-E', price: 55000, color: 'White', year: 2024, description: 'ElectricCar Ford Mustang Mach-E - $55000.00' },
-  { id: 5, type: 'SCOOTER', energyType: 'GASOLINE', model: 'Vespa Primavera', price: 4500, color: 'White', year: 2024, description: 'Scooter Vespa Primavera - $4500.00' },
-  { id: 6, type: 'CAR', energyType: 'GASOLINE', model: 'BMW 3 Series', price: 48000, color: 'Silver', year: 2024, description: 'GasolineCar BMW 3 Series - $48000.00' },
-];
-
 const CatalogIterator = () => {
-  const [vehicles] = useState<Vehicle[]>(mockVehicles);
   const [searchQuery, setSearchQuery] = useState('');
   const [priceRange, setPriceRange] = useState([0, 100000]);
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
@@ -33,14 +24,25 @@ const CatalogIterator = () => {
 
   const itemsPerPage = 6;
 
-  // Filter vehicles
-  const filteredVehicles = vehicles.filter((vehicle) => {
-    const matchesSearch = vehicle.model.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesPrice = vehicle.price >= priceRange[0] && vehicle.price <= priceRange[1];
-    const matchesType = selectedTypes.length === 0 || selectedTypes.includes(vehicle.type);
-    const matchesEnergy = selectedEnergy.length === 0 || selectedEnergy.includes(vehicle.energyType);
-    return matchesSearch && matchesPrice && matchesType && matchesEnergy;
+  // Fetch vehicles using React Query
+  const { data: vehicles = [], isLoading, error } = useQuery({
+    queryKey: ['vehicles', searchQuery, priceRange[0], priceRange[1], selectedTypes],
+    queryFn: () => iteratorApi.search({
+      searchKeyword: searchQuery || undefined,
+      vehicleTypes: selectedTypes.length > 0 ? selectedTypes : undefined,
+      minPrice: priceRange[0] > 0 ? priceRange[0] : undefined,
+      maxPrice: priceRange[1] < 100000 ? priceRange[1] : undefined,
+    }),
   });
+
+  // Filter vehicles (additional client-side filter for energy type not supported by API)
+  const filteredVehicles = useMemo(() => {
+    if (!vehicles) return [];
+    return vehicles.filter((vehicle) => {
+      const matchesEnergy = selectedEnergy.length === 0 || selectedEnergy.includes(vehicle.energyType);
+      return matchesEnergy;
+    });
+  }, [vehicles, selectedEnergy]);
 
   // Pagination
   const totalPages = Math.ceil(filteredVehicles.length / itemsPerPage);
@@ -69,6 +71,31 @@ const CatalogIterator = () => {
       description: `${vehicle.model} has been added to your cart.`,
     });
   };
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <div className="min-h-screen py-12 bg-muted/30 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
+          <p>Loading vehicles...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Error state
+  if (error) {
+    return (
+      <div className="min-h-screen py-12 bg-muted/30 flex items-center justify-center">
+        <div className="text-center">
+          <div className="text-6xl mb-4">🚫</div>
+          <h3 className="text-xl font-display font-bold mb-2">Error loading vehicles</h3>
+          <p className="text-muted-foreground">Please try again later</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen py-12 bg-muted/30">
